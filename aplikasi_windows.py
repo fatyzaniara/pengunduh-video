@@ -14,17 +14,26 @@ if os.path.isdir(RUNTIME_DIR):
 DEFAULT_FOLDER = os.path.join(os.path.expanduser("~"), "Downloads", "Pengunduh Video Areza")
 os.makedirs(DEFAULT_FOLDER, exist_ok=True)
 
+BROWSER_MAP = {
+    "Tanpa Login (Publik)": None,
+    "Chrome": "chrome",
+    "Edge": "edge",
+    "Firefox": "firefox",
+    "Brave": "brave",
+}
+
 
 class AplikasiAreza:
     def __init__(self, root):
         self.root = root
-        self.root.title("Pengunduh Video Areza - Full HD Windows 11")
-        self.root.geometry("620x690")
-        self.root.minsize(540, 620)
+        self.root.title("Pengunduh Video & Foto Areza - Full HD Windows 11")
+        self.root.geometry("620x740")
+        self.root.minsize(540, 660)
         self.root.configure(bg="#0f172a")
 
         self.folder_simpan = DEFAULT_FOLDER
         self.sedang_proses = False
+        self.var_browser = tk.StringVar(value="Tanpa Login (Publik)")
 
         self.bangun_tampilan()
 
@@ -41,7 +50,7 @@ class AplikasiAreza:
 
         badge_frame = tk.Frame(card, bg="#1e293b")
         badge_frame.pack(pady=(0, 10))
-        for nama in ["YouTube FHD", "TikTok", "Instagram", "Facebook"]:
+        for nama in ["YouTube FHD", "TikTok", "IG Foto & Video", "FB Foto & Video"]:
             lbl = tk.Label(
                 badge_frame,
                 text=nama,
@@ -57,7 +66,7 @@ class AplikasiAreza:
         title_frame.pack()
         tk.Label(
             title_frame,
-            text="Pengunduh Video ",
+            text="Pengunduh Media ",
             bg="#1e293b",
             fg="#f8fafc",
             font=("Segoe UI", 18, "bold"),
@@ -72,7 +81,7 @@ class AplikasiAreza:
 
         tk.Label(
             card,
-            text="Tempel banyak link sekaligus lalu unduh otomatis 1080p tanpa watermark dan tanpa batas kuota.",
+            text="Tempel banyak link sekaligus lalu unduh otomatis video 1080p, foto, dan slide album tanpa batas kuota.",
             bg="#1e293b",
             fg="#94a3b8",
             font=("Segoe UI", 9),
@@ -96,7 +105,7 @@ class AplikasiAreza:
         self.input_link.bind("<KeyRelease>", lambda e: self.perbarui_jumlah())
 
         toolbar = tk.Frame(card, bg="#1e293b")
-        toolbar.pack(fill="x", pady=(8, 12))
+        toolbar.pack(fill="x", pady=(8, 10))
 
         self.lbl_jumlah = tk.Label(
             toolbar,
@@ -138,6 +147,38 @@ class AplikasiAreza:
             cursor="hand2",
         )
         btn_tempel.pack(side="right")
+
+        cookie_box = tk.Frame(
+            card,
+            bg="#0f172a",
+            highlightbackground="#334155",
+            highlightthickness=1,
+            padx=10,
+            pady=6,
+        )
+        cookie_box.pack(fill="x", pady=(0, 8))
+
+        tk.Label(
+            cookie_box,
+            text="Sesi Login Browser (opsional untuk foto IG/FB):",
+            bg="#0f172a",
+            fg="#cbd5e1",
+            font=("Segoe UI", 8),
+        ).pack(side="left")
+
+        menu_browser = tk.OptionMenu(cookie_box, self.var_browser, *BROWSER_MAP.keys())
+        menu_browser.config(
+            bg="#334155",
+            fg="#f8fafc",
+            activebackground="#475569",
+            activeforeground="#ffffff",
+            highlightthickness=0,
+            relief="flat",
+            font=("Segoe UI", 8, "bold"),
+            cursor="hand2",
+        )
+        menu_browser["menu"].config(bg="#1e293b", fg="#f8fafc", font=("Segoe UI", 8))
+        menu_browser.pack(side="right")
 
         folder_box = tk.Frame(
             card,
@@ -223,7 +264,7 @@ class AplikasiAreza:
         footer.pack(fill="x")
         tk.Label(
             footer,
-            text="Video otomatis tersimpan di folder pilihanmu",
+            text="Video & foto otomatis tersimpan di folder pilihanmu",
             bg="#1e293b",
             fg="#64748b",
             font=("Segoe UI", 8),
@@ -242,6 +283,10 @@ class AplikasiAreza:
             cursor="hand2",
         )
         self.btn_update.pack(side="right")
+
+    def ambil_python_exe(self):
+        python_exe = os.path.join(RUNTIME_DIR, "python.exe")
+        return python_exe if os.path.exists(python_exe) else sys.executable
 
     def ambil_daftar_link(self):
         isi = self.input_link.get("1.0", "end")
@@ -296,7 +341,7 @@ class AplikasiAreza:
             return
         daftar = self.ambil_daftar_link()
         if not daftar:
-            messagebox.showinfo("Info", "Tempel minimal 1 link video dulu ya.")
+            messagebox.showinfo("Info", "Tempel minimal 1 link video atau foto dulu ya.")
             return
 
         self.sedang_proses = True
@@ -305,9 +350,94 @@ class AplikasiAreza:
         self.log_box.delete("1.0", "end")
         self.log_box.config(state="disabled")
 
-        threading.Thread(target=self.proses_unduh_antrian, args=(daftar,), daemon=True).start()
+        browser_cookie = BROWSER_MAP.get(self.var_browser.get())
+        threading.Thread(
+            target=self.proses_unduh_antrian,
+            args=(daftar, browser_cookie),
+            daemon=True,
+        ).start()
 
-    def proses_unduh_antrian(self, daftar):
+    def jalankan_yt_dlp(self, url, idx, total, browser_cookie):
+        def hook_progres(d):
+            if d.get("status") == "downloading":
+                persen = d.get("_percent_str", "").strip()
+                self.root.after(
+                    0,
+                    lambda: self.tulis_log(
+                        f"[{idx}/{total}] Lagi mengunduh video... {persen}",
+                        "proses",
+                        ganti_baris_terakhir=True,
+                    ),
+                )
+            elif d.get("status") == "finished":
+                self.root.after(
+                    0,
+                    lambda: self.tulis_log(
+                        f"[{idx}/{total}] Menggabungkan kualitas Full HD...",
+                        "proses",
+                        ganti_baris_terakhir=True,
+                    ),
+                )
+
+        opsi = {
+            "format": "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best[ext=mp4]/best",
+            "format_sort": ["res:1080", "vcodec:h264", "acodec:aac"],
+            "merge_output_format": "mp4",
+            "outtmpl": os.path.join(self.folder_simpan, "%(title).80B [%(id)s].%(ext)s"),
+            "ffmpeg_location": RUNTIME_DIR if os.path.isdir(RUNTIME_DIR) else None,
+            "progress_hooks": [hook_progres],
+            "noplaylist": True,
+            "quiet": True,
+            "no_warnings": True,
+            "windowsfilenames": True,
+        }
+        if browser_cookie:
+            opsi["cookiesfrombrowser"] = (browser_cookie,)
+
+        try:
+            with yt_dlp.YoutubeDL(opsi) as ydl:
+                info = ydl.extract_info(url, download=True)
+                judul = (info.get("title") or "Video")[:50]
+                tanpa_video = info.get("vcodec") == "none"
+            return True, judul, tanpa_video, ""
+        except Exception as err:
+            pesan = str(err).splitlines()[0][:70]
+            return False, "", False, pesan
+
+    def jalankan_gallery_dl(self, url, browser_cookie):
+        perintah = [
+            self.ambil_python_exe(),
+            "-m",
+            "gallery_dl",
+            "-d",
+            self.folder_simpan,
+            "-o",
+            "directory=[]",
+        ]
+        if browser_cookie:
+            perintah.extend(["--cookies-from-browser", browser_cookie])
+        perintah.append(url)
+
+        try:
+            hasil = subprocess.run(
+                perintah,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+            )
+            baris_out = [b.strip() for b in hasil.stdout.splitlines() if b.strip()]
+            file_baru = [b for b in baris_out if not b.startswith("#") and not b.startswith("[")]
+            if hasil.returncode == 0 and (len(file_baru) > 0 or len(baris_out) > 0):
+                return True, len(file_baru), ""
+            baris_err = [b.strip() for b in hasil.stderr.splitlines() if b.strip()]
+            pesan = baris_err[-1][:70] if baris_err else "Media tidak ditemukan atau butuh login"
+            return False, 0, pesan
+        except Exception as err:
+            return False, 0, str(err)[:70]
+
+    def proses_unduh_antrian(self, daftar, browser_cookie):
         total = len(daftar)
         berhasil = 0
 
@@ -318,68 +448,88 @@ class AplikasiAreza:
             )
             self.root.after(0, lambda i=idx, u=url: self.tulis_log(f"[{i}/{total}] Memeriksa: {u}", "proses"))
 
-            def hook_progres(d, nomor=idx):
-                if d.get("status") == "downloading":
-                    persen = d.get("_percent_str", "").strip()
-                    self.root.after(
-                        0,
-                        lambda: self.tulis_log(
-                            f"[{nomor}/{total}] Lagi mengunduh video... {persen}",
-                            "proses",
-                            ganti_baris_terakhir=True,
-                        ),
-                    )
-                elif d.get("status") == "finished":
-                    self.root.after(
-                        0,
-                        lambda: self.tulis_log(
-                            f"[{nomor}/{total}] Menggabungkan kualitas Full HD...",
-                            "proses",
-                            ganti_baris_terakhir=True,
-                        ),
-                    )
+            url_kecil = url.lower()
+            is_youtube = ("youtube.com" in url_kecil) or ("youtu.be" in url_kecil)
+            is_foto_utama = any(
+                kata in url_kecil
+                for kata in ["instagram.com/p/", "/photo/", "facebook.com/photo", "photo.php", "/posts/", "/share/p/"]
+            )
 
-            opsi = {
-                "format": "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best[ext=mp4]/best",
-                "format_sort": ["res:1080", "vcodec:h264", "acodec:aac"],
-                "merge_output_format": "mp4",
-                "outtmpl": os.path.join(self.folder_simpan, "%(title).80B [%(id)s].%(ext)s"),
-                "ffmpeg_location": RUNTIME_DIR if os.path.isdir(RUNTIME_DIR) else None,
-                "progress_hooks": [hook_progres],
-                "noplaylist": True,
-                "quiet": True,
-                "no_warnings": True,
-                "windowsfilenames": True,
-            }
+            sukses_item = False
+            pesan_akhir = ""
 
-            try:
-                with yt_dlp.YoutubeDL(opsi) as ydl:
-                    info = ydl.extract_info(url, download=True)
-                    judul = (info.get("title") or "Video")[:50]
-                berhasil += 1
+            if is_youtube:
+                ok, judul, _, err = self.jalankan_yt_dlp(url, idx, total, browser_cookie)
+                if ok:
+                    sukses_item = True
+                    pesan_akhir = f"[{idx}/{total}] Selesai: {judul}.mp4"
+                else:
+                    pesan_akhir = f"[{idx}/{total}] Gagal: {err}"
+
+            elif is_foto_utama:
                 self.root.after(
                     0,
-                    lambda i=idx, j=judul: self.tulis_log(
-                        f"[{i}/{total}] Selesai: {j}.mp4",
-                        "sukses",
+                    lambda i=idx: self.tulis_log(
+                        f"[{i}/{total}] Mengunduh foto / slide album...",
+                        "proses",
                         ganti_baris_terakhir=True,
                     ),
                 )
-            except Exception as err:
-                pesan = str(err).splitlines()[0][:70]
+                ok_foto, jml_foto, err_foto = self.jalankan_gallery_dl(url, browser_cookie)
+                if ok_foto:
+                    sukses_item = True
+                    ket = f"{jml_foto} foto/media tersimpan" if jml_foto > 0 else "File sudah ada di folder"
+                    pesan_akhir = f"[{idx}/{total}] Selesai: {ket}"
+                else:
+                    ok_vid, judul, _, err_vid = self.jalankan_yt_dlp(url, idx, total, browser_cookie)
+                    if ok_vid:
+                        sukses_item = True
+                        pesan_akhir = f"[{idx}/{total}] Selesai: {judul}.mp4"
+                    else:
+                        pesan_akhir = f"[{idx}/{total}] Gagal: {err_foto or err_vid}"
+
+            else:
+                ok_vid, judul, tanpa_video, err_vid = self.jalankan_yt_dlp(url, idx, total, browser_cookie)
+                if ok_vid and not tanpa_video:
+                    sukses_item = True
+                    pesan_akhir = f"[{idx}/{total}] Selesai: {judul}.mp4"
+                else:
+                    self.root.after(
+                        0,
+                        lambda i=idx: self.tulis_log(
+                            f"[{i}/{total}] Mengambil foto / slide...",
+                            "proses",
+                            ganti_baris_terakhir=True,
+                        ),
+                    )
+                    ok_foto, jml_foto, err_foto = self.jalankan_gallery_dl(url, browser_cookie)
+                    if ok_foto:
+                        sukses_item = True
+                        ket = f"{jml_foto} foto/slide tersimpan" if jml_foto > 0 else "File sudah ada di folder"
+                        pesan_akhir = f"[{idx}/{total}] Selesai: {ket}"
+                    elif ok_vid:
+                        sukses_item = True
+                        pesan_akhir = f"[{idx}/{total}] Selesai audio slide: {judul}"
+                    else:
+                        pesan_akhir = f"[{idx}/{total}] Gagal: {err_vid or err_foto}"
+
+            if sukses_item:
+                berhasil += 1
                 self.root.after(
                     0,
-                    lambda i=idx, p=pesan: self.tulis_log(
-                        f"[{i}/{total}] Gagal: {p}",
-                        "gagal",
-                        ganti_baris_terakhir=True,
-                    ),
+                    lambda p=pesan_akhir: self.tulis_log(p, "sukses", ganti_baris_terakhir=True),
+                )
+            else:
+                saran = "" if browser_cookie else " (coba pilih browser di menu Sesi Login)"
+                self.root.after(
+                    0,
+                    lambda p=pesan_akhir + saran: self.tulis_log(p, "gagal", ganti_baris_terakhir=True),
                 )
 
         def selesai_semua():
             self.sedang_proses = False
             self.btn_unduh.config(state="normal", text="Unduh Semua Sesuai Antrian")
-            self.tulis_log(f"\nSelesai! {berhasil} dari {total} video berhasil tersimpan.", "sukses")
+            self.tulis_log(f"\nSelesai! {berhasil} dari {total} tautan berhasil tersimpan.", "sukses")
 
         self.root.after(0, selesai_semua)
 
@@ -387,19 +537,16 @@ class AplikasiAreza:
         if self.sedang_proses:
             return
         self.btn_update.config(state="disabled", text="Lagi memperbarui...")
-        self.tulis_log("Memperbarui mesin unduh YouTube & sosial media...", "proses")
+        self.tulis_log("Memperbarui mesin unduh video & foto...", "proses")
 
         def jalankan_update():
-            python_exe = os.path.join(RUNTIME_DIR, "python.exe")
-            if not os.path.exists(python_exe):
-                python_exe = sys.executable
             try:
                 subprocess.run(
-                    [python_exe, "-m", "pip", "install", "-U", "yt-dlp[default]"],
+                    [self.ambil_python_exe(), "-m", "pip", "install", "-U", "yt-dlp[default]", "gallery-dl"],
                     check=True,
                     creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
                 )
-                self.root.after(0, lambda: self.tulis_log("Mesin unduh berhasil diperbarui ke versi terbaru!", "sukses"))
+                self.root.after(0, lambda: self.tulis_log("Mesin unduh video & foto berhasil diperbarui!", "sukses"))
             except Exception:
                 self.root.after(0, lambda: self.tulis_log("Gagal memperbarui mesin, cek koneksi internet kamu.", "gagal"))
             finally:
