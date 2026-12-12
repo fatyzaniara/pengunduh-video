@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pengunduh Video Full HD</title>
+    <style>
+        body { font-family: sans-serif; max-width: 500px; margin: 60px auto; padding: 0 20px; text-align: center; }
+        input { width: 100%; padding: 12px; margin: 12px 0; box-sizing: border-box; font-size: 16px; }
+        button { width: 100%; padding: 12px; background: #0066ff; color: white; border: none; font-size: 16px; cursor: pointer; }
+        .error { color: #d93025; margin-top: 12px; }
+    </style>
+</head>
+<body>
+    <h2>Pengunduh Video Sosial Media</h2>
+    <p>Tempelkan tautan video TikTok, Instagram, atau Facebook di bawah ini.</p>
+    <form method="POST">
+        <input type="url" name="url" placeholder="https://..." required>
+        <button type="submit">Unduh Video Full HD</button>
+    </form>
+    {% if error %}
+        <p class="error">{{ error }}</p>
+    {% endif %}
+</body>
+</html>
