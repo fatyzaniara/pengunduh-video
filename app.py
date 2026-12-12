@@ -16,7 +16,8 @@ def unduh_video():
         return jsonify({"error": "Tautan kosong"}), 400
 
     opsi = {
-        "format": "best[height<=1080][ext=mp4]/best[ext=mp4]/best",
+        "format": "best[ext=mp4]/best",
+        "format_sort": ["res:1080", "vcodec:h264"],
         "quiet": True,
         "noplaylist": True,
     }
