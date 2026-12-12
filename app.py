@@ -1,14 +1,34 @@
 from flask import Flask, render_template, request, Response, stream_with_context, jsonify
+from functools import wraps
+import os
 import yt_dlp
 import requests
 
 app = Flask(__name__)
 
+USERNAME_WEB = os.environ.get("APP_USER", "areza")
+SANDI_WEB = os.environ.get("APP_PASS", "areza123")
+
+def wajib_login(f):
+    @wraps(f)
+    def bungkus(*args, **kwargs):
+        auth = request.authorization
+        if not auth or auth.username != USERNAME_WEB or auth.password != SANDI_WEB:
+            return Response(
+                "Akses khusus anggota. Masukin username dan sandi dulu ya.",
+                401,
+                {"WWW-Authenticate": 'Basic realm="Pengunduh Video Areza"'},
+            )
+        return f(*args, **kwargs)
+    return bungkus
+
 @app.route("/", methods=["GET"])
+@wajib_login
 def index():
     return render_template("index.html")
 
 @app.route("/api/unduh", methods=["POST"])
+@wajib_login
 def unduh_video():
     data = request.get_json(silent=True) or {}
     url_video = (data.get("url") or "").strip()
